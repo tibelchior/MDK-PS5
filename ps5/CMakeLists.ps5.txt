@@ -1,0 +1,79 @@
+cmake_minimum_required(VERSION 3.22)
+project(MdkPs5 VERSION 2.0.0 LANGUAGES C CXX)
+# PS5 build of mdk-sdl: the game's layers and SDL3 (patched, static) as libraries; tools/container/title.sh links
+# them with the glue, RADV and the console's runtime. Replaces the upstream CMakeLists.txt in the build volume.
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+set(MDK_FLAGS -fwrapv -ffp-contract=off -fno-strict-aliasing)
+set(MDK_WARNINGS -w)
+set(TP ${CMAKE_SOURCE_DIR}/third_party)
+
+add_library(miniz STATIC ${TP}/miniz/miniz.c)
+target_include_directories(miniz PUBLIC ${TP}/miniz)
+target_compile_options(miniz PRIVATE -w)
+
+file(GLOB LIBDEFLATE_SRCS ${TP}/libdeflate/lib/*.c ${TP}/libdeflate/lib/x86/*.c)
+add_library(libdeflate STATIC ${LIBDEFLATE_SRCS})
+target_include_directories(libdeflate PUBLIC ${TP}/libdeflate)
+target_compile_options(libdeflate PRIVATE -w)
+
+add_library(headers_tp INTERFACE)
+target_include_directories(headers_tp INTERFACE ${TP}/nlohmann ${TP}/doctest)
+
+# ---- SDL3: static, dummy video and audio (patched for the console), virtual gamepad, SDL_GPU on Vulkan
+foreach(opt SDL_SHARED SDL_TEST_LIBRARY SDL_INSTALL SDL_X11 SDL_WAYLAND SDL_KMSDRM SDL_OPENGL SDL_OPENGLES SDL_METAL
+        SDL_HIDAPI SDL_LIBUSB SDL_DBUS SDL_IBUS SDL_LIBUDEV SDL_HAPTIC SDL_SENSOR SDL_CAMERA SDL_OSS SDL_ALSA SDL_PULSEAUDIO
+        SDL_PIPEWIRE SDL_JACK SDL_SNDIO SDL_DISKAUDIO SDL_RENDER SDL_DIALOG SDL_TRAY SDL_EVDEV SDL_PTHREADS_SEM)
+  set(${opt} OFF CACHE BOOL "" FORCE)
+endforeach()
+foreach(opt SDL_STATIC SDL_DUMMYVIDEO SDL_DUMMYAUDIO SDL_VIRTUAL_JOYSTICK SDL_VULKAN SDL_GPU SDL_VIDEO SDL_AUDIO SDL_JOYSTICK SDL_GAMEPAD)
+  set(${opt} ON CACHE BOOL "" FORCE)
+endforeach()
+set(SDL_PTHREADS_SEM ON CACHE BOOL "" FORCE)
+set(SDL_UNIX_CONSOLE_BUILD ON CACHE BOOL "" FORCE)
+set(SDL_OPENXR OFF CACHE BOOL "" FORCE)
+add_subdirectory(${TP}/SDL ${CMAKE_BINARY_DIR}/SDL EXCLUDE_FROM_ALL)
+target_compile_options(SDL3-static PRIVATE -w)
+add_library(SDL3 INTERFACE)
+target_link_libraries(SDL3 INTERFACE SDL3::SDL3-static)
+target_compile_definitions(SDL3 INTERFACE MDK_STATIC_SDL)
+
+# ---- Shaders: the SPIR-V compiled by tools/shaders.sh (dxc), embedded
+file(GLOB SHADERS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/shaders/*.hlsl)
+set(EMBED_NAMES icon.png)
+set(EMBED_FILES ${CMAKE_SOURCE_DIR}/assets/icon.png)
+foreach(src ${SHADERS})
+  get_filename_component(name ${src} NAME_WE)
+  foreach(stage vs ps)
+    list(APPEND EMBED_NAMES shaders/${name}.${stage}.spv)
+    list(APPEND EMBED_FILES ${CMAKE_SOURCE_DIR}/ps5-spv/${name}.${stage}.spv)
+  endforeach()
+endforeach()
+set(EMBED_CPP ${CMAKE_BINARY_DIR}/Embedded.cpp)
+add_custom_command(OUTPUT ${EMBED_CPP}
+  COMMAND ${CMAKE_COMMAND} "-DOUT=${EMBED_CPP}" "-DNAMES=${EMBED_NAMES}" "-DFILES=${EMBED_FILES}" -P ${CMAKE_SOURCE_DIR}/cmake/Embed.cmake
+  DEPENDS ${EMBED_FILES} ${CMAKE_SOURCE_DIR}/cmake/Embed.cmake VERBATIM)
+
+function(mdk_layer name dir)
+  file(GLOB_RECURSE srcs CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/${dir}/*.cpp)
+  add_library(${name} STATIC ${srcs} ${ARGN})
+  target_include_directories(${name} PUBLIC ${CMAKE_SOURCE_DIR}/src)
+  target_compile_options(${name} PRIVATE ${MDK_FLAGS} ${MDK_WARNINGS})
+  target_compile_options(${name} INTERFACE ${MDK_FLAGS})
+endfunction()
+
+mdk_layer(mdk_core core ${EMBED_CPP})
+target_link_libraries(mdk_core PUBLIC headers_tp miniz)
+mdk_layer(mdk_formats formats)
+target_link_libraries(mdk_formats PUBLIC mdk_core miniz PRIVATE libdeflate)
+mdk_layer(mdk_engine engine)
+target_link_libraries(mdk_engine PUBLIC mdk_core SDL3)
+mdk_layer(mdk_game game)
+target_link_libraries(mdk_game PUBLIC mdk_formats mdk_engine)
+mdk_layer(mdk_app app)
+target_link_libraries(mdk_app PUBLIC mdk_game)

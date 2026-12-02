@@ -1,0 +1,11 @@
+# build output, fetched sources, derived files and your own game files never go into the repository
+dist/
+work/
+upstream/
+game-files/
+hd-textures/
+shaders-spv/
+tools/dxc/
+tools/dxc.tgz
+*.log
+.DS_Store
