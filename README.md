@@ -95,7 +95,7 @@ but untested here; "Make HD textures" in the game's own Options does not work on
 ## Build
 
 ```bash
-git clone <this repository> && cd MDK-PS5
+git clone https://github.com/tibelchior/MDK-PS5.git && cd MDK-PS5
 
 # 1. your game files: copy the four folders (or the whole installed game) to ./game-files, or set GAME_DIR
 mkdir game-files && cp -R /path/to/MDK/{TRAVERSE,FALL3D,STREAM,MISC} game-files/
@@ -135,8 +135,11 @@ tools/make-hd-textures.sh /path/to/your/MDK            # about 10 minutes on an 
 
 ## Release
 
-`tools/package-release.sh 1.0.0` packs `dist/MDK-PS5-v1.0.0.zip`: the title with no game data and no HD textures, and a note on what
-to copy into `PPSA99802/MDK/`.
+`tools/package-release.sh 1.0.0` packs `dist/MDK-PS5-v1.0.0.zip`: the title and the licences, with no game data and no HD textures, and a
+note on what to copy into `PPSA99802/MDK/`.
+
+To install a release: unzip it, copy your `TRAVERSE`, `FALL3D`, `STREAM` and `MISC` folders into `PPSA99802/MDK/`, then copy `PPSA99802`
+to `/data/homebrew/` on the console. HD textures added after the first start are switched on in Options > Mods.
 
 ## Credits and licence
 

@@ -26,6 +26,6 @@ That covers only what the port's author wrote. Everything below belongs to its o
 
 ## Releases
 
-A release zip (`tools/package-release.sh`) holds a built `eboot.bin` and the title's artwork, but none of the game's data and no HD textures.
+A release zip (`tools/package-release.sh`) holds a built `eboot.bin`, the title's artwork and the licence texts (in `licenses/`), but none of the game's data and no HD textures.
 It links the GPL-3.0 platform layer, whose source is the PS5_PayloadSDK project linked above, and mdk-sdl, whose source is the pinned commit
 plus the patches in `ps5/`. If a rights holder objects to the release or to the artwork, it is withdrawn.
